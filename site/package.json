@@ -1,0 +1,23 @@
+{
+  "name": "webship-components-admin-demo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The test app of the step pack: an admin demo of our own, built from the components of the design system (form, pickers, table, windows, messages, tabs, menu, upload).",
+  "license": "MIT",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --port 6143 --host 127.0.0.1",
+    "serve": "node serve.mjs"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "antd": "6.7.4",
+    "dayjs": "1.11.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.4"
+  }
+}
