@@ -8,6 +8,8 @@
 const { When, Then } = require('@cucumber/cucumber');
 const { friendly } = require('webship-js/tests/step-definitions/webship');
 const {
+  lookup,
+  press,
   clean,
   listed,
   same,
@@ -44,7 +46,7 @@ When(/^(?:I |we )?go to the "([^"]*)" tab$/, async function (label) {
   if ((await found.getAttribute('aria-disabled')) === 'true') {
     throw friendly({ message: `The "${label}" tab is unavailable.`, hint: 'An unavailable tab cannot be opened.' });
   }
-  await found.click();
+  await press(this, found, `the tab ${label}`);
   await eventually(this, () => found.getAttribute('aria-selected'), (value) => value === 'true', () => ({
     message: `The "${label}" tab did not become the current one.`,
     hint: 'The current tab carries aria-selected="true".',
@@ -140,7 +142,7 @@ When(/^(?:I |we )?close the "([^"]*)" tab$/, async function (label) {
   const found = await tab(this, label);
   const remove = found.locator('xpath=..').getByRole('button', { name: /remove|close/i });
   if (!(await remove.count())) throw friendly({ message: `The "${label}" tab cannot be closed.`, hint: 'A tab that can be closed shows a cross next to its label.' });
-  await remove.first().click();
+  await press(this, remove.first(), `the close button of the tab ${label}`);
   await eventually(this, () => visible(this.page.getByRole('tab', { name: exactly(label) })).count(), (n) => n === 0, () => ({
     message: `The "${label}" tab did not close.`,
     hint: 'The app decides what a closed tab leaves.',
@@ -162,7 +164,7 @@ When(/^(?:I |we )?add a tab to the tab bar of "([^"]*)"$/, async function (label
   const before = await bar.getByRole('tab').count();
   const add = bar.getByRole('button', { name: /add/i });
   if (!(await add.count())) throw friendly({ message: `The tab bar of "${label}" has no add button.`, hint: 'Tabs can be added to a tab bar that shows a "+" button.' });
-  await add.first().click();
+  await press(this, add.first(), 'the add button of the tabs');
   await eventually(this, () => bar.getByRole('tab').count(), (n) => n > before, () => ({
     message: `No tab was added to the tab bar of "${label}".`,
     hint: 'The app decides whether a tab can be added.',
@@ -188,7 +190,7 @@ When(/^(?:I |we )?choose "([^"]*)" in the "([^"]*)" navigation menu$/, async fun
   for (let level = 0; level < parts.length; level += 1) {
     const entry = visible(menuEntry(this, scope, parts[level]));
     try {
-      await eventually(this, () => entry.count(), (n) => n > 0, () => ({ message: '', hint: '' }), 5000);
+      await eventually(this, () => entry.count(), (n) => n > 0, () => ({ message: '', hint: '' }), lookup(this));
     } catch {
       const offered = await visible(scope.locator('.ant-menu-title-content')).allTextContents();
       throw friendly({ message: `The "${name}" navigation menu has no entry "${parts.slice(0, level + 1).join(' > ')}".`, hint: `${level ? `"${parts.slice(0, level).join(' > ')}" holds` : 'It shows'} ${listed(offered)}.` });
@@ -198,7 +200,7 @@ When(/^(?:I |we )?choose "([^"]*)" in the "([^"]*)" navigation menu$/, async fun
       throw friendly({ message: `"${parts[level]}" is unavailable in the "${name}" navigation menu.`, hint: 'An unavailable entry cannot be chosen.' });
     }
     if (level === parts.length - 1) {
-      await target.click();
+      await press(this, target, `the menu entry ${parts[level]}`);
       return;
     }
     if ((await target.getAttribute('aria-haspopup')) !== 'true') {
@@ -206,7 +208,7 @@ When(/^(?:I |we )?choose "([^"]*)" in the "([^"]*)" navigation menu$/, async fun
     }
     if ((await target.getAttribute('aria-expanded')) !== 'true') {
       const inline = await target.evaluate((node) => !!node.closest('.ant-menu-inline'));
-      if (inline) await target.click();
+      if (inline) await press(this, target, `the menu entry ${parts[level]}`);
       else await target.hover();
     }
     await eventually(this, () => target.getAttribute('aria-expanded'), (value) => value === 'true', () => ({
@@ -268,7 +270,7 @@ async function submenuTitle(world, name, label) {
 When(/^(?:I |we )?(expand|collapse) the "([^"]*)" submenu of the "([^"]*)" navigation menu$/, async function (action, label, name) {
   const title = await submenuTitle(this, name, label);
   const want = action === 'expand' ? 'true' : 'false';
-  if ((await title.getAttribute('aria-expanded')) !== want) await title.click();
+  if ((await title.getAttribute('aria-expanded')) !== want) await press(this, title, `the submenu ${label}`);
   await eventually(this, () => title.getAttribute('aria-expanded'), (value) => value === want, () => ({
     message: `The "${label}" submenu of the "${name}" navigation menu did not ${action}.`,
     hint: 'A click on the title of a submenu that opens in place opens or closes it.',
@@ -317,7 +319,7 @@ Then(/^"([^"]*)" should( not)? be unavailable in the "([^"]*)" navigation menu$/
     target = entry.first();
     if (level < parts.length - 1) {
       if ((await target.getAttribute('aria-expanded')) !== 'true') {
-        if (await target.evaluate((node) => !!node.closest('.ant-menu-inline'))) await target.click();
+        if (await target.evaluate((node) => !!node.closest('.ant-menu-inline'))) await press(this, target, `the menu entry ${parts[level]}`);
         else await target.hover();
       }
       await eventually(this, () => target.getAttribute('aria-expanded'), (value) => value === 'true', () => ({ message: `The "${parts[level]}" submenu did not open.`, hint: 'A submenu opens with a click or with the pointer over it.' }));

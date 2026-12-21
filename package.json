@@ -1,6 +1,6 @@
 {
   "name": "@webship-js/ant-design-steps",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Cucumber step definitions for apps built with the Ant Design component set, a pack for webship-js (Playwright and Cucumber): form items and their validation messages, select boxes, cascading selects, date and time pickers, tables (sort, filter, search, pagination, row selection), modal windows, drawers, confirmations, pop-up messages and notices, tabs, menus and uploads, all found by roles and labels and waited on through the components' own states.",
   "main": "tests/step-definitions/ui-helpers.js",
   "files": [
@@ -64,11 +64,11 @@
     "node": ">= 24.0"
   },
   "peerDependencies": {
-    "webship-js": "^2.0.21"
+    "webship-js": "^2.0.22"
   },
   "devDependencies": {
     "tsx": "^4.23.0",
-    "webship-js": "^2.0.21"
+    "webship-js": "^2.0.22"
   },
   "overrides": {
     "@cucumber/cucumber": "^12"

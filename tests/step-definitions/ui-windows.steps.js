@@ -9,6 +9,10 @@
 const { When, Then } = require('@cucumber/cucumber');
 const { friendly } = require('webship-js/tests/step-definitions/webship');
 const {
+  goneBudget,
+  noticeTime,
+  waitOut,
+  press,
   budget,
   clean,
   listed,
@@ -50,7 +54,7 @@ When(/^(?:I |we )?open the "([^"]*)" (window|drawer) with the "([^"]*)" (button|
     message: `The page shows no ${role} "${label}".`,
     hint: `The ${role}s shown: ${listed(await visible(this.page.getByRole(role)).allTextContents())}.`,
   }));
-  await control.click();
+  await press(this, control, label);
   await openDialog(this, name, kind);
 });
 
@@ -107,7 +111,7 @@ When(/^(?:I |we )?press "([^"]*)" in the "([^"]*)" (window|drawer)$/, async func
   if (!(await button.count())) {
     throw friendly({ message: `The "${name}" ${kind} has no "${label}" button.`, hint: `Its buttons: ${listed(await visible(found.getByRole('button')).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') || b.textContent)))}.` });
   }
-  await button.first().click();
+  await press(this, button.first(), label);
 });
 
 /**
@@ -125,7 +129,7 @@ When(/^(?:I |we )?close the "([^"]*)" (window|drawer)( with Escape| with a click
   if (!how) {
     const close = visible(named(found, 'Close'));
     if (!(await close.count())) throw friendly({ message: `The "${name}" ${kind} has no close button.`, hint: 'Close it with Escape or a button of its own.' });
-    await close.first().click();
+    await press(this, close.first(), 'Close');
   } else if (how.includes('Escape')) {
     await found.press('Escape');
   } else {
@@ -217,7 +221,7 @@ When(/^(?:I |we )?answer "([^"]*)" to the question "([^"]*)"$/, async function (
   if (!(await button.count())) {
     throw friendly({ message: `The question "${title}" has no answer "${label}".`, hint: `Its answers: ${listed(await visible(found.getByRole('button')).allTextContents())}.` });
   }
-  await button.first().click();
+  await press(this, button.first(), label);
   const asked = visible(questions(this).filter({ has: this.page.locator('.ant-modal-confirm-title, .ant-popconfirm-title', { hasText: exactly(title) }) }));
   await eventually(this, () => asked.count(), (n) => n === 0, () => ({
     message: `The question "${title}" stayed after the answer "${label}".`,
@@ -244,7 +248,7 @@ Then(/^the (?:(success|error|warning|info|loading) )?message "([^"]*)" should po
 
 /**
  * A pop-up message goes away by itself (it is shown, then gone without a click;
- * waited on for up to twice the budget).
+ * waited on for up to timeouts.page, 30 seconds by default).
  *
  * Example #1: Then the message "Changes saved" should go away by itself
  * Example #2: And the message "Report saved" should go away by itself
@@ -260,7 +264,7 @@ Then(/^the message "([^"]*)" should go away by itself$/, async function (text) {
   await eventually(this, () => messages(this), (list) => !list.some((m) => holds(m.text, text)), () => ({
     message: `The message "${text}" did not go away by itself.`,
     hint: 'A message with no time limit stays until the app takes it away.',
-  }), budget(this) * 2);
+  }), goneBudget(this));
 });
 
 /**
@@ -313,10 +317,13 @@ Then(/^the notice "([^"]*)" should (go away by itself|stay until it is closed)$/
     await eventually(this, () => notices(this), (list) => !list.some((n) => same(n.title, title)), () => ({
       message: `The notice "${title}" did not go away by itself.`,
       hint: 'A notice kept until it is closed has a close button.',
-    }), budget(this) * 2);
+    }), goneBudget(this));
     return;
   }
-  await this.page.waitForTimeout(5000);
+  // The one wall-clock wait of the pack (rule 1.8 of the steps standard): a notice that stays until it is closed is
+  // told from one that goes away by itself only by watching it for longer than the time the latter stays
+  // (worldParameters.ui.noticeTime, WEBSHIP_UI_NOTICE_TIME; 5 seconds by default).
+  await waitOut(this, noticeTime(this), 'the time a notice that goes away by itself stays');
   const list = await notices(this);
   if (!list.some((n) => same(n.title, title))) {
     throw friendly({ message: `The notice "${title}" went away by itself.`, hint: 'A notice that goes away by itself has a time; one kept until closed has none.' });
@@ -336,7 +343,7 @@ When(/^(?:I |we )?close the notice "([^"]*)"$/, async function (title) {
   const found = await notice(this, title);
   const close = named(found, 'Close');
   if (!(await close.count())) throw friendly({ message: `The notice "${title}" has no close button.`, hint: 'Some notices close only by themselves.' });
-  await close.first().click();
+  await press(this, close.first(), 'Close');
   await eventually(this, () => notices(this), (list) => !list.some((n) => same(n.title, title)), () => ({
     message: `The notice "${title}" did not close.`,
     hint: 'The close button is the cross in its corner.',
@@ -359,6 +366,6 @@ When(/^(?:I |we )?press "([^"]*)" in the notice "([^"]*)"$/, async function (lab
   if (!(await button.count())) {
     throw friendly({ message: `The notice "${title}" has no "${label}" button.`, hint: `Its buttons: ${listed(await visible(found.getByRole('button')).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') || b.textContent)))}.` });
   }
-  await button.first().click();
+  await press(this, button.first(), label);
 });
 

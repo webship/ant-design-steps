@@ -8,6 +8,7 @@
 const { When, Then } = require('@cucumber/cucumber');
 const { friendly } = require('webship-js/tests/step-definitions/webship');
 const {
+  type,
   clean,
   listed,
   holds,
@@ -35,9 +36,9 @@ When(/^(?:I |we )?enter "([^"]*)" in the "([^"]*)" form item$/, async function (
   if (!(await control.count())) {
     throw friendly({ message: `The form item "${label}" has no field to type in.`, hint: 'Choices (select boxes, pickers) have steps of their own.' });
   }
-  await control.fill(value);
+  await type(this, control, value, label);
   // A form checks a field when it changes; leaving it checks fields that check on blur.
-  await control.blur().catch(() => {});
+  await control.blur();
 });
 
 /**

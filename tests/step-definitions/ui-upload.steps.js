@@ -14,6 +14,8 @@ const path = require('path');
 const { When, Then } = require('@cucumber/cucumber');
 const { friendly } = require('webship-js/tests/step-definitions/webship');
 const {
+  budget,
+  press,
   listed,
   same,
   count,
@@ -65,7 +67,7 @@ When(/^(?:I |we )?upload "([^"]*)" with the "([^"]*)" (button|drop area)$/, asyn
       hint: kind === 'button' ? `The buttons shown: ${listed(await visible(page.getByRole('button')).allTextContents())}.` : 'A drop area is found by a text it shows.',
     });
   }
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), target.first().click()]).catch((error) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: budget(this) }), press(this, target.first(), `the ${kind} ${label}`)]).catch((error) => {
     throw friendly({ message: `The ${kind} "${label}" opened no file chooser.`, hint: 'An upload button opens the file chooser of the browser when it is clicked; a disabled one does not.', cause: error });
   });
   await chooser.setFiles(files);
@@ -146,5 +148,5 @@ When(/^(?:I |we )?remove the file "([^"]*)" from the upload list$/, async functi
   await item.hover();
   const remove = item.getByRole('button', { name: /remove|delete/i }).or(item.locator('[title="Remove file"]'));
   if (!(await remove.count())) throw friendly({ message: `The file "${name}" has no remove button.`, hint: 'The app can keep files from being removed.' });
-  await remove.first().click();
+  await press(this, remove.first(), `the remove button of ${name}`);
 });
