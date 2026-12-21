@@ -21,20 +21,71 @@
 // table column that is in use), the class the component sets for that state is
 // read. Those few classes are named in the README.
 //
-// Everything builds on webship-js's own helpers (`friendly`) so the steps fail
-// the way the core webship-js steps do.
+// Everything builds on webship-js's own helpers (`friendly`, `eventually`,
+// `waitBudget`, `clickLocator`, `fillLocator`, `waitOut`) so the steps wait
+// and fail the way the core webship-js steps do.
 
-const { friendly } = require('webship-js/tests/step-definitions/webship');
+const webship = require('webship-js/tests/step-definitions/webship');
+
+const {
+  friendly, waitBudget, clickLocator, fillLocator, waitOut,
+} = webship;
 
 /**
  * The per-assertion wait budget: `minWaitTime.page` from cucumber.js, at least
- * 10 seconds. Kept below webship-js's 45 second step timeout.
+ * webship-js's `waitBudget(world, 'step')` (`WEBSHIP_WAIT_STEP`, then
+ * `worldParameters.timeouts.step`, 10 seconds by default). Kept below
+ * webship-js's 45 second step timeout.
  *
  * @param {object} world
  * @returns {number}
  */
 function budget(world) {
-  return Math.max((world && world.minWaitTime && world.minWaitTime.page) || 0, 10000);
+  return Math.max((world && world.minWaitTime && world.minWaitTime.page) || 0, waitBudget(world, 'step'));
+}
+
+/**
+ * How long a look at something that is there at once, or a layer that closes,
+ * may take: webship-js's `waitBudget(world, 'lookup')` (`WEBSHIP_WAIT_LOOKUP`,
+ * then `worldParameters.timeouts.lookup`, 5 seconds by default).
+ */
+function lookup(world) {
+  return waitBudget(world, 'lookup');
+}
+
+/**
+ * How long a message or a notice that goes away by itself is waited for:
+ * webship-js's `waitBudget(world, 'page')` (`WEBSHIP_WAIT_PAGE`, then
+ * `worldParameters.timeouts.page`, 30 seconds by default).
+ */
+function goneBudget(world) {
+  return waitBudget(world, 'page');
+}
+
+/**
+ * How long a notice is watched to tell that it stays until it is closed (ms):
+ * `WEBSHIP_UI_NOTICE_TIME`, then `worldParameters.ui.noticeTime`, then
+ * webship-js's `waitBudget(world, 'lookup')` (5 seconds by default, a little
+ * longer than the 4.5 seconds a notice that goes away by itself stays).
+ */
+function noticeTime(world) {
+  const own = Number(process.env.WEBSHIP_UI_NOTICE_TIME)
+    || Number(world && world.parameters && world.parameters.ui && world.parameters.ui.noticeTime);
+  return own > 0 ? own : waitBudget(world, 'lookup');
+}
+
+/**
+ * Click an element a step found, with webship-js's `clickLocator` (the one
+ * visible match, Playwright's actionability, a failure that says why not),
+ * within the budget.
+ */
+async function press(world, locator, name) {
+  await clickLocator(world.page, locator, name, { world, timeout: budget(world) });
+}
+
+/** Fill a field a step found, with webship-js's `fillLocator` (a failure that says why not). */
+async function type(world, locator, value, name) {
+  await fillLocator(world.page, locator, value, name);
 }
 
 /** White space collapsed and trimmed. */
@@ -89,23 +140,20 @@ function count(text) {
 }
 
 /**
- * Poll `read` until `check` accepts its value, at most `timeout` ms (the
- * budget by default); then throw the friendly error `explain` builds from the
- * last value.
+ * Read `read` until `check` accepts its value, at most `timeout` ms (the
+ * budget by default), with webship-js's `eventually`; then throw the friendly
+ * error `explain` builds from the last value read, in the step's own words.
+ * (webship-js's `eventually` reads an error of `read` as "not yet", so what it
+ * throws is the wait running out.) A read must not wait for an element: it
+ * runs inside the wait.
  */
 async function eventually(world, read, check, explain, timeout) {
-  const deadline = Date.now() + (timeout || budget(world));
   let value;
-  for (;;) {
-    try {
-      value = await read();
-    } catch (error) {
-      value = undefined;
-      if (Date.now() > deadline) throw error;
-    }
-    if (value !== undefined && check(value)) return value;
-    if (Date.now() > deadline) throw friendly(await explain(value));
-    await world.page.waitForTimeout(100);
+  try {
+    return await webship.eventually(world, async () => { value = await read(); return value; },
+      (v) => v !== undefined && check(v), { timeout: timeout || budget(world) });
+  } catch (error) {
+    throw friendly(await explain(value));
   }
 }
 
@@ -133,17 +181,19 @@ async function one(world, locator, explain, timeout) {
  * `…-leave` or `…-motion-…` until its transition ends.
  */
 async function settled(world, locator, timeout) {
-  const deadline = Date.now() + (timeout || 3000);
-  for (;;) {
-    const moving = await locator.evaluate((element) => {
-      let node = element;
-      for (let level = 0; node && level < 4; level += 1, node = node.parentElement) {
-        if (/(^|\s)[\w-]+-(enter|appear|leave)(-start|-active|-prepare)?(\s|$)/.test(String(node.className || ''))) return true;
-      }
-      return false;
-    }).catch(() => false);
-    if (!moving || Date.now() > deadline) return;
-    await world.page.waitForTimeout(50);
+  // One read of what is there now (evaluateAll does not wait for an element): it runs inside the wait.
+  const moving = () => locator.evaluateAll((elements) => elements.some((element) => {
+    let node = element;
+    for (let level = 0; node && level < 4; level += 1, node = node.parentElement) {
+      if (/(^|\s)[\w-]+-(enter|appear|leave)(-start|-active|-prepare)?(\s|$)/.test(String(node.className || ''))) return true;
+    }
+    return false;
+  }));
+  try {
+    await webship.eventually(world, moving, (still) => !still, { timeout: timeout || lookup(world) });
+  } catch (error) {
+    // Still moving at the end of the lookup length: the step goes on, and the check it makes next waits on the
+    // component's own state, which says what is wrong.
   }
 }
 
@@ -285,7 +335,7 @@ async function popupOf(world, field, selector, what) {
 async function openPopup(world, field, selector, what) {
   const expanded = await field.input.getAttribute('aria-expanded').catch(() => null);
   if (expanded !== 'true') {
-    await field.box.click();
+    await press(world, field.box, 'the field');
   }
   const layer = await popupOf(world, field, selector, what);
   await settled(world, layer);
@@ -296,11 +346,11 @@ async function openPopup(world, field, selector, what) {
 async function closePopup(world, field) {
   const expanded = await field.input.getAttribute('aria-expanded').catch(() => null);
   if (expanded === 'true') {
-    await field.input.press('Escape').catch(() => {});
+    await field.input.press('Escape');
     await eventually(world, () => field.input.getAttribute('aria-expanded'), (value) => value !== 'true', () => ({
       message: 'The pop-up list of the field did not close.',
       hint: 'Escape closes it.',
-    }), 3000).catch(() => {});
+    }), lookup(world));
   }
 }
 
@@ -590,6 +640,12 @@ async function uploadItems(world) {
 }
 
 module.exports = {
+  lookup,
+  goneBudget,
+  noticeTime,
+  press,
+  type,
+  waitOut,
   named,
   budget,
   clean,

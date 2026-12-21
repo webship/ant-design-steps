@@ -9,6 +9,9 @@
 const { When, Then } = require('@cucumber/cucumber');
 const { friendly } = require('webship-js/tests/step-definitions/webship');
 const {
+  lookup,
+  press,
+  type,
   clean,
   listed,
   same,
@@ -35,10 +38,10 @@ async function chooseOption(world, field, layer, label, boxLabel) {
   if (!(await option.count())) {
     // The list renders the options in view: type the label to narrow it, when the box searches.
     const searches = await field.box.evaluate((box) => box.classList.contains('ant-select-show-search')).catch(() => false);
-    if (searches) await field.input.fill(label);
+    if (searches) await type(world, field.input, label, `the search of ${boxLabel || 'the select box'}`);
   }
   try {
-    await eventually(world, () => option.count(), (n) => n > 0, () => ({ message: '', hint: '' }), 3000);
+    await eventually(world, () => option.count(), (n) => n > 0, () => ({ message: '', hint: '' }), lookup(world));
   } catch {
     const offered = await selectOptions(layer);
     throw friendly({
@@ -50,7 +53,7 @@ async function chooseOption(world, field, layer, label, boxLabel) {
   if (await target.evaluate((node) => node.classList.contains('ant-select-item-option-disabled'))) {
     throw friendly({ message: `"${label}" is disabled in the "${boxLabel}" select box.`, hint: 'A disabled option cannot be chosen.' });
   }
-  await target.click();
+  await press(world, target, `the option ${label}`);
 }
 
 /**
@@ -85,7 +88,7 @@ When(/^(?:I |we )?choose "([^"]*)" in the "([^"]*)" select box$/, async function
 When(/^(?:I |we )?search "([^"]*)" in the "([^"]*)" select box$/, async function (text, boxLabel) {
   const field = await pickerField(this, boxLabel, 'select box');
   await openPopup(this, field, SELECT_LAYER, `list of the "${boxLabel}" select box`);
-  await field.input.fill(text);
+  await type(this, field.input, text, `the search of ${boxLabel}`);
 });
 
 /**
@@ -208,7 +211,7 @@ When(/^(?:I |we )?clear the "([^"]*)" (select box|cascading select|date picker|t
   if (!(await visible(clear).count())) {
     throw friendly({ message: `The "${label}" ${kind} shows no clear button.`, hint: 'The clear button shows on a field that holds a value and allows clearing.' });
   }
-  await visible(clear).first().click();
+  await press(this, visible(clear).first(), `the clear button of ${label}`);
   await closePopup(this, field);
 });
 
@@ -228,7 +231,7 @@ When(/^(?:I |we )?remove "([^"]*)" from the "([^"]*)" select box$/, async functi
   if (!(await tag.count())) {
     throw friendly({ message: `The "${boxLabel}" select box holds no "${label}".`, hint: `It shows "${clean(await shownValue(field))}".` });
   }
-  await tag.first().locator('.ant-select-selection-item-remove').click();
+  await press(this, tag.first().locator('.ant-select-selection-item-remove'), `the remove button of ${label}`);
 });
 
 /**
@@ -249,7 +252,7 @@ When(/^(?:I |we )?choose "([^"]*)" in the "([^"]*)" cascading select$/, async fu
     const column = layer.locator('.ant-cascader-menu').nth(level);
     const entry = column.locator('.ant-cascader-menu-item').filter({ has: this.page.locator('.ant-cascader-menu-item-content', { hasText: exactly(parts[level]) }) });
     try {
-      await eventually(this, () => entry.count(), (n) => n > 0, () => ({ message: '', hint: '' }), 3000);
+      await eventually(this, () => entry.count(), (n) => n > 0, () => ({ message: '', hint: '' }), lookup(this));
     } catch {
       const offered = await column.locator('.ant-cascader-menu-item').allTextContents().catch(() => []);
       throw friendly({
@@ -260,7 +263,7 @@ When(/^(?:I |we )?choose "([^"]*)" in the "([^"]*)" cascading select$/, async fu
     if (await entry.first().evaluate((node) => node.getAttribute('aria-disabled') === 'true' || node.classList.contains('ant-cascader-menu-item-disabled'))) {
       throw friendly({ message: `"${parts[level]}" is disabled in the "${label}" cascading select.`, hint: 'A disabled entry cannot be chosen.' });
     }
-    await entry.first().click();
+    await press(this, entry.first(), `the entry ${parts[level]}`);
   }
   await closePopup(this, field);
 });
@@ -286,7 +289,7 @@ Then(/^"([^"]*)" should( not)? be disabled in the "([^"]*)" cascading select$/, 
       hint: 'Each level of the path opens the list of the next one.',
     }));
     disabled = await entry.first().evaluate((node) => node.getAttribute('aria-disabled') === 'true' || node.classList.contains('ant-cascader-menu-item-disabled'));
-    if (level < parts.length - 1) await entry.first().click();
+    if (level < parts.length - 1) await press(this, entry.first(), `the entry ${parts[level]}`);
   }
   await closePopup(this, field);
   if (disabled === !!not) {
@@ -299,8 +302,8 @@ Then(/^"([^"]*)" should( not)? be disabled in the "([^"]*)" cascading select$/, 
 
 /** Type a value in an input of a picker and confirm it with Enter; the picker must then show it. */
 async function typeInPicker(world, field, input, value) {
-  await input.click();
-  await input.fill(value);
+  await press(world, input, 'the field of the picker');
+  await type(world, input, value, 'the field of the picker');
   await input.press('Enter');
 }
 
@@ -374,11 +377,11 @@ When(/^(?:I |we )?pick the day "(\d{4})-(\d{2})-(\d{2})" in the calendar of the 
     const have = shown.year * 12 + MONTHS.indexOf(shown.month);
     const want = Number(year) * 12 + Number(month) - 1;
     if (have === want) break;
-    await layer.locator(have < want ? '.ant-picker-header-next-btn' : '.ant-picker-header-prev-btn').first().click();
+    await press(this, layer.locator(have < want ? '.ant-picker-header-next-btn' : '.ant-picker-header-prev-btn').first(), have < want ? 'the next month button' : 'the previous month button');
     await eventually(this, shownMonth, (now) => now && (now.year * 12 + MONTHS.indexOf(now.month)) !== have, () => ({
       message: `The calendar of the "${label}" date picker did not move to another month.`,
       hint: 'The arrows of its header move it by one month.',
-    }), 3000);
+    }), lookup(this));
   }
   const cell = layer.locator(`td[title="${date}"]`).first();
   if (!(await cell.count())) {
@@ -387,6 +390,6 @@ When(/^(?:I |we )?pick the day "(\d{4})-(\d{2})-(\d{2})" in the calendar of the 
   if (await cell.evaluate((td) => td.classList.contains('ant-picker-cell-disabled'))) {
     throw friendly({ message: `The day "${date}" is disabled in the calendar of the "${label}" date picker.`, hint: 'A disabled day cannot be picked.' });
   }
-  await cell.click();
+  await press(this, cell, `the day ${date}`);
   await settled(this, layer);
 });

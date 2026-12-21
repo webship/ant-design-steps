@@ -127,6 +127,10 @@ worldParameters: {
   launchUrl: process.env.LAUNCH_URL || 'https://antdesignsteps.ddev.site',
   // The test app has no accounts.
   users: {},
+  // The ceilings of the waits, in ms (webship-js's waitBudget; WEBSHIP_WAIT_LOOKUP, _STEP and _PAGE win).
+  timeouts: { lookup: 5000, step: 10000, page: 30000 },
+  // How long a notice is watched to tell that it stays until it is closed, in ms (WEBSHIP_UI_NOTICE_TIME wins).
+  ui: { noticeTime: 5000 },
   // … webship-js's own parameters (minWaitTime, screenshot …)
 },
 ```
@@ -291,7 +295,12 @@ A checkbox is ticked with webship-js's own `When I check "I accept the terms"`, 
 - **A suite makes nothing the app keeps** unless the app is yours to reset: the test app keeps everything in the page,
   so a reload brings its data back.
 - **Waits are the components' own**: a step that opens a layer waits until its motion is over; one that reads a state
-  waits until the state is the one it expects, at most the budget (`minWaitTime.page`, 10 seconds at least).
+  waits until the state is the one it expects. Every length comes from webship-js's `waitBudget`
+  (`worldParameters.timeouts`): a check waits up to `timeouts.step` (10 seconds; `minWaitTime.page` when longer), a
+  look at something that is there at once or a layer that closes up to `timeouts.lookup` (5 seconds), a message or a
+  notice that goes away by itself up to `timeouts.page` (30 seconds). "should stay until it is closed" watches a notice
+  for `worldParameters.ui.noticeTime` (`WEBSHIP_UI_NOTICE_TIME`, ms; 5 seconds by default), the one wall-clock wait of
+  the pack.
 
 ## What the components do that a suite meets
 

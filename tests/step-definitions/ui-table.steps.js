@@ -10,6 +10,9 @@
 const { When, Then } = require('@cucumber/cucumber');
 const { friendly } = require('webship-js/tests/step-definitions/webship');
 const {
+  lookup,
+  press,
+  type,
   clean,
   listed,
   same,
@@ -52,11 +55,11 @@ When(/^(?:I |we )?sort the "([^"]*)" table by "([^"]*)"(?: in (ascending|descend
   for (let click = 0; click < 3; click += 1) {
     const now = await header.getAttribute('aria-sort');
     if (now === wanted) return;
-    await header.locator('.ant-table-column-sorters, .ant-table-column-title').first().click();
+    await press(this, header.locator('.ant-table-column-sorters, .ant-table-column-title').first(), `the column header ${column}`);
     await eventually(this, () => header.getAttribute('aria-sort'), (value) => value !== now, () => ({
       message: `The header "${column}" of the table "${tableName}" did not change its sort order.`,
       hint: 'A click on a sortable header goes ascending, descending, then back to no order.',
-    }), 5000);
+    }), lookup(this));
   }
   const final = await header.getAttribute('aria-sort');
   if (final !== wanted) throw friendly({ message: `The table "${tableName}" could not be sorted by "${column}" in ${wanted} order: it is ${final || 'not sorted'}.`, hint: 'Some columns sort in one order only.' });
@@ -107,7 +110,7 @@ async function openFilter(world, wrapper, header, column, tableName) {
   if (!(await trigger.count())) {
     throw friendly({ message: `The column "${column}" of the table "${tableName}" has no filter.`, hint: 'A column filters when its header shows the filter button.' });
   }
-  if (!(await visible(world.page.locator('.ant-table-filter-dropdown')).count())) await trigger.first().click();
+  if (!(await visible(world.page.locator('.ant-table-filter-dropdown')).count())) await press(world, trigger.first(), `the filter button of ${column}`);
   const menu = await filterMenu(world);
   await settled(world, menu);
   return menu;
@@ -116,11 +119,11 @@ async function openFilter(world, wrapper, header, column, tableName) {
 /** Confirm a filter menu with its OK button (a menu of choices), and wait until it closes. */
 async function confirmFilter(world, menu) {
   const ok = named(menu, 'OK');
-  if (await visible(ok).count()) await visible(ok).first().click();
+  if (await visible(ok).count()) await press(world, visible(ok).first(), 'OK');
   await eventually(world, () => visible(world.page.locator('.ant-table-filter-dropdown')).count(), (n) => n === 0, () => ({
     message: 'The filter menu did not close.',
     hint: 'OK (or Enter in its search box) applies a filter and closes its menu.',
-  }), 5000).catch(() => {});
+  }), lookup(world));
 }
 
 /**
@@ -139,13 +142,14 @@ When(/^(?:I |we )?filter the "([^"]*)" column of the "([^"]*)" table by "([^"]*)
   const menu = await openFilter(this, wrapper, header, column, tableName);
   for (const choice of items(choices)) {
     const entry = menu.locator('.ant-dropdown-menu-item, .ant-tree-treenode').filter({ hasText: exactly(choice) });
-    if (!(await entry.count())) {
-      const offered = await menu.locator('.ant-dropdown-menu-item, .ant-tree-treenode').allTextContents();
-      throw friendly({ message: `The filter of the column "${column}" offers no "${choice}".`, hint: `It offers ${listed(offered)}.` });
-    }
+    // The menu draws its choices a moment after it opens: wait for the one the step names.
+    await eventually(this, () => entry.count(), (n) => n > 0, async () => ({
+      message: `The filter of the column "${column}" offers no "${choice}".`,
+      hint: `It offers ${listed(await menu.locator('.ant-dropdown-menu-item, .ant-tree-treenode').allTextContents())}.`,
+    }), lookup(this));
     const box = entry.first().locator('input[type=checkbox], input[type=radio]');
     const ticked = (await box.count()) ? await box.first().isChecked() : await entry.first().evaluate((node) => /selected|checked/.test(node.className));
-    if (!ticked) await entry.first().click();
+    if (!ticked) await press(this, entry.first(), `the filter choice ${choice}`);
   }
   await confirmFilter(this, menu);
 });
@@ -165,8 +169,9 @@ When(/^(?:I |we )?search the "([^"]*)" column of the "([^"]*)" table for "([^"]*
   const { header } = await tableColumn(this, wrapper, column, tableName);
   const menu = await openFilter(this, wrapper, header, column, tableName);
   const input = visible(menu.locator('input:not([type=checkbox]):not([type=radio])'));
-  if (!(await input.count())) throw friendly({ message: `The filter of the column "${column}" has no search box.`, hint: 'Its filter offers choices: filter it by one of them.' });
-  await input.first().fill(text);
+  // The menu draws its parts a moment after it opens: wait for the search box.
+  await eventually(this, () => input.count(), (n) => n > 0, () => ({ message: `The filter of the column "${column}" has no search box.`, hint: 'Its filter offers choices: filter it by one of them.' }), lookup(this));
+  await type(this, input.first(), text, `the search of ${column}`);
   await input.first().press('Enter');
   await confirmFilter(this, menu);
 });
@@ -185,8 +190,9 @@ When(/^(?:I |we )?reset the filter of the "([^"]*)" column of the "([^"]*)" tabl
   const { header } = await tableColumn(this, wrapper, column, tableName);
   const menu = await openFilter(this, wrapper, header, column, tableName);
   const reset = visible(named(menu, 'Reset'));
-  if (!(await reset.count())) throw friendly({ message: `The filter of the column "${column}" has no Reset button.`, hint: 'A filter menu has Reset and OK.' });
-  await reset.first().click();
+  // The menu draws its parts a moment after it opens: wait for its Reset button.
+  await eventually(this, () => reset.count(), (n) => n > 0, () => ({ message: `The filter of the column "${column}" has no Reset button.`, hint: 'A filter menu has Reset and OK.' }), lookup(this));
+  await press(this, reset.first(), 'Reset');
   if (await visible(this.page.locator('.ant-table-filter-dropdown')).count()) await confirmFilter(this, menu);
 });
 
@@ -312,7 +318,7 @@ When(/^(?:I |we )?press "([^"]*)" in the row of "([^"]*)" in the "([^"]*)" table
     const offered = await row.locator('button, a').allTextContents();
     throw friendly({ message: `The row of "${text}" in the table "${tableName}" has no "${label}" button.`, hint: `It has ${listed(offered)}.` });
   }
-  await control.first().click();
+  await press(this, control.first(), label);
 });
 
 /**
@@ -330,14 +336,14 @@ When(/^(?:I |we )?select (?:the rows of "([^"]*)"|every row of the page) in the 
   if (!texts) {
     const all = wrapper.locator('thead .ant-table-selection-column input[type=checkbox]');
     if (!(await all.count())) throw friendly({ message: `The table "${tableName}" has no checkbox to select every row.`, hint: 'Rows can be selected when the table shows a checkbox column.' });
-    if (!(await all.first().isChecked())) await all.first().click();
+    if (!(await all.first().isChecked())) await press(this, all.first(), 'the box that selects all rows');
     return;
   }
   for (const text of items(texts)) {
     const row = await tableRow(this, wrapper, text, tableName);
     const box = row.locator('.ant-table-selection-column input');
     if (!(await box.count())) throw friendly({ message: `The rows of the table "${tableName}" cannot be selected.`, hint: 'Rows can be selected when the table shows a checkbox column.' });
-    if (!(await box.first().isChecked())) await box.first().click();
+    if (!(await box.first().isChecked())) await press(this, box.first(), `the box of the row ${text}`);
   }
 });
 
@@ -380,14 +386,14 @@ When(/^(?:I |we )?go to (?:page (\d+)|the (next|previous) page) of the "([^"]*)"
     wanted = Number(number);
     const item = bar.locator(`.ant-pagination-item-${wanted}`);
     if (!(await item.count())) throw friendly({ message: `The pagination of the table "${tableName}" shows no page ${wanted}.`, hint: `It shows the pages ${listed(before.pages.map(String))}.` });
-    await item.first().click();
+    await press(this, item.first(), `page ${wanted}`);
   } else {
     wanted = before.current + (direction === 'next' ? 1 : -1);
     const button = bar.locator(direction === 'next' ? '.ant-pagination-next' : '.ant-pagination-prev');
     if (await button.evaluate((li) => li.classList.contains('ant-pagination-disabled') || li.getAttribute('aria-disabled') === 'true')) {
       throw friendly({ message: `The table "${tableName}" has no ${direction} page: it is on page ${before.current}.`, hint: `Its pages: ${listed(before.pages.map(String))}.` });
     }
-    await button.click();
+    await press(this, button, `the ${direction} page button`);
   }
   await eventually(this, () => tablePagination(wrapper), (now) => now.current === wanted, (now) => ({
     message: `The table "${tableName}" did not move to page ${wanted}: it is on page ${now ? now.current : '?'}.`,
@@ -427,7 +433,7 @@ When(/^(?:I |we )?show (\d+) rows per page in the "([^"]*)" table$/, async funct
   const wrapper = await table(this, tableName);
   const changer = wrapper.locator('.ant-pagination-options .ant-select');
   if (!(await changer.count())) throw friendly({ message: `The table "${tableName}" offers no choice of rows per page.`, hint: 'The choice shows next to the pagination when the table allows it.' });
-  await changer.first().click();
+  await press(this, changer.first(), 'the rows per page choice');
   const layer = await eventually(this, async () => {
     const shown = visible(this.page.locator('.ant-select-dropdown'));
     return (await shown.count()) ? shown.last() : null;
@@ -436,7 +442,7 @@ When(/^(?:I |we )?show (\d+) rows per page in the "([^"]*)" table$/, async funct
   if (!(await option.count())) {
     throw friendly({ message: `The table "${tableName}" offers no ${size} rows per page.`, hint: `It offers ${listed(await layer.locator('.ant-select-item-option').allTextContents())}.` });
   }
-  await option.first().click();
+  await press(this, option.first(), `${size} rows per page`);
   await eventually(this, () => changer.first().textContent(), (text) => new RegExp(`^\\s*${size}\\b`).test(clean(text)), (text) => ({
     message: `The table "${tableName}" did not take ${size} rows per page: it shows "${clean(text)}".`,
     hint: 'The choice shows the page size it is set to.',

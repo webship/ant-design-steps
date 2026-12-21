@@ -75,6 +75,11 @@ module.exports = {
       javascript: { mode: process.env.WEBSHIP_JS_ERROR_MODE || 'warn', levels: ['error'], beforeScenario: false, afterScenario: true },
       // The test app has no accounts: nobody signs in.
       users: {},
+      // The ceilings of the waits of the steps, in ms (webship-js's waitBudget; WEBSHIP_WAIT_LOOKUP, _STEP and _PAGE
+      // win): lookup for a look or a layer that closes, step for a check, page for a message that goes away.
+      timeouts: { lookup: 5000, step: 10000, page: 30000 },
+      // How long a notice is watched to tell that it stays until it is closed, in ms (WEBSHIP_UI_NOTICE_TIME wins).
+      ui: { noticeTime: 5000 },
       minWaitTime: {
         page: 3000,
         before_scenario: 0,

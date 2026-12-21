@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1 (2026-12-21)
+
+- Every wait follows the webship-js steps standard (#3): the checks wait with webship-js's `eventually` instead of a
+  loop with a pause, every length comes from `waitBudget` (`worldParameters.timeouts.lookup`, `.step` and `.page`)
+  instead of times written in the code, clicks and fields go through `clickLocator` and `fillLocator`, and no error is
+  swallowed. "should stay until it is closed" watches the notice with webship-js's `waitOut` for
+  `worldParameters.ui.noticeTime` (5 seconds by default). Every step phrase is unchanged.
+
 ## 2.0.0
 
 - First release: steps for form items (typing by label, the errors, warnings and help text under a field, invalid and
