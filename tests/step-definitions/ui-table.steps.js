@@ -169,7 +169,8 @@ When(/^(?:I |we )?search the "([^"]*)" column of the "([^"]*)" table for "([^"]*
   const { header } = await tableColumn(this, wrapper, column, tableName);
   const menu = await openFilter(this, wrapper, header, column, tableName);
   const input = visible(menu.locator('input:not([type=checkbox]):not([type=radio])'));
-  if (!(await input.count())) throw friendly({ message: `The filter of the column "${column}" has no search box.`, hint: 'Its filter offers choices: filter it by one of them.' });
+  // The menu draws its parts a moment after it opens: wait for the search box.
+  await eventually(this, () => input.count(), (n) => n > 0, () => ({ message: `The filter of the column "${column}" has no search box.`, hint: 'Its filter offers choices: filter it by one of them.' }), lookup(this));
   await type(this, input.first(), text, `the search of ${column}`);
   await input.first().press('Enter');
   await confirmFilter(this, menu);
@@ -189,7 +190,8 @@ When(/^(?:I |we )?reset the filter of the "([^"]*)" column of the "([^"]*)" tabl
   const { header } = await tableColumn(this, wrapper, column, tableName);
   const menu = await openFilter(this, wrapper, header, column, tableName);
   const reset = visible(named(menu, 'Reset'));
-  if (!(await reset.count())) throw friendly({ message: `The filter of the column "${column}" has no Reset button.`, hint: 'A filter menu has Reset and OK.' });
+  // The menu draws its parts a moment after it opens: wait for its Reset button.
+  await eventually(this, () => reset.count(), (n) => n > 0, () => ({ message: `The filter of the column "${column}" has no Reset button.`, hint: 'A filter menu has Reset and OK.' }), lookup(this));
   await press(this, reset.first(), 'Reset');
   if (await visible(this.page.locator('.ant-table-filter-dropdown')).count()) await confirmFilter(this, menu);
 });
