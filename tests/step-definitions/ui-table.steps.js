@@ -142,10 +142,11 @@ When(/^(?:I |we )?filter the "([^"]*)" column of the "([^"]*)" table by "([^"]*)
   const menu = await openFilter(this, wrapper, header, column, tableName);
   for (const choice of items(choices)) {
     const entry = menu.locator('.ant-dropdown-menu-item, .ant-tree-treenode').filter({ hasText: exactly(choice) });
-    if (!(await entry.count())) {
-      const offered = await menu.locator('.ant-dropdown-menu-item, .ant-tree-treenode').allTextContents();
-      throw friendly({ message: `The filter of the column "${column}" offers no "${choice}".`, hint: `It offers ${listed(offered)}.` });
-    }
+    // The menu draws its choices a moment after it opens: wait for the one the step names.
+    await eventually(this, () => entry.count(), (n) => n > 0, async () => ({
+      message: `The filter of the column "${column}" offers no "${choice}".`,
+      hint: `It offers ${listed(await menu.locator('.ant-dropdown-menu-item, .ant-tree-treenode').allTextContents())}.`,
+    }), lookup(this));
     const box = entry.first().locator('input[type=checkbox], input[type=radio]');
     const ticked = (await box.count()) ? await box.first().isChecked() : await entry.first().evaluate((node) => /selected|checked/.test(node.className));
     if (!ticked) await press(this, entry.first(), `the filter choice ${choice}`);
